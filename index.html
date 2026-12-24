@@ -319,7 +319,7 @@
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label for="brandTopInput" class="block text-xs font-bold text-slate-200 mb-1.5">الاسم العلوي</label>
-          <input type="text" id="brandTopInput" value="وكالة أنباء الحقوق العراقية" class="field-input" />
+          <input type="text" id="brandTopInput" value="" placeholder="اتركه فارغاً لإظهار الشعار فقط" class="field-input" />
         </div>
         <div>
           <label for="brandBottomInput" class="block text-xs font-bold text-slate-200 mb-1.5">الاسم السفلي</label>
@@ -1359,7 +1359,7 @@
       resetBtn.addEventListener('click', () => {
         dateInput.value = todayValue();
         headlineInput.value = 'رئيس الوزراء العراقي يشدد على تعزيز الأمن والاستقرار وتقديم أفضل الخدمات للمواطنين';
-        brandTopInput.value = 'وكالة أنباء الحقوق العراقية';
+        brandTopInput.value = '';
         brandBottomInput.value = 'وكالة أنباء الحقوق العراقية';
         fontScaleInput.value = '1';
         fitModeInput.value = 'cover';
