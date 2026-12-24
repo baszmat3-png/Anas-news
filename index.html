@@ -407,7 +407,7 @@
         </div>
         <div class="grid grid-cols-[54px_1fr_52px] items-center gap-3 text-xs text-slate-300">
           <span>التكبير</span>
-          <input type="range" id="zoomRange" min="0.5" max="3" step="0.01" value="1" />
+          <input type="range" id="zoomRange" min="1" max="3" step="0.01" value="1" />
           <output id="zoomVal" dir="ltr" class="text-left font-bold text-slate-100">1.00x</output>
         </div>
         <div class="flex items-center justify-between text-[11px] text-slate-400 pt-0.5" dir="ltr">
@@ -532,7 +532,7 @@
       let dragBaseY = 0;
 
       function syncTransformUI() {
-        imgZoom = Math.max(0.5, Math.min(3, imgZoom));
+        imgZoom = Math.max(1, Math.min(3, imgZoom));
         imgOffsetX = Math.max(-750, Math.min(750, Math.round(imgOffsetX)));
         imgOffsetY = Math.max(-750, Math.min(750, Math.round(imgOffsetY)));
         zoomRange.value = imgZoom.toFixed(2);
@@ -641,8 +641,16 @@
 
           const drawW = baseW * imgZoom;
           const drawH = baseH * imgZoom;
+          // التحريك دون أن يظهر فراغ؛ في «كلاسيكي» يغطي الشريط أسفل الصورة
+          const maxX = Math.abs(drawW - rw) / 2;
+          imgOffsetX = Math.round(Math.max(-maxX, Math.min(maxX, imgOffsetX)));
+          const visibleH = currentLayout === 'classic' ? rh - 360 : rh;
+          const baseY = (rh - drawH) / 2;
+          imgOffsetY = Math.round(Math.max(Math.min(visibleH - drawH, 0) - baseY, Math.min(Math.max(visibleH - drawH, 0) - baseY, imgOffsetY)));
+          posXInfo.textContent = imgOffsetX + 'px';
+          posYInfo.textContent = imgOffsetY + 'px';
           const drawX = rx + (rw - drawW) / 2 + imgOffsetX;
-          const drawY = ry + (rh - drawH) / 2 + imgOffsetY;
+          const drawY = ry + baseY + imgOffsetY;
           ctx.drawImage(uploadedImg, drawX, drawY, drawW, drawH);
         } else {
           // خلفية افتراضية أنيقة تظهر فور فتح الصفحة
