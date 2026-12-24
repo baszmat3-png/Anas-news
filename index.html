@@ -366,6 +366,25 @@
           استعادة الافتراضي
         </button>
       </div>
+
+      <!-- 9. أرشيف الأخبار -->
+      <div class="border-t border-slate-400/15 pt-3 flex flex-col gap-2.5">
+        <span class="block text-xs font-bold text-slate-200">أرشيف الأخبار</span>
+        <form id="loginForm" class="grid grid-cols-2 gap-2.5">
+          <input type="email" id="emailInput" class="field-input" placeholder="البريد الإلكتروني" autocomplete="username" dir="ltr" required />
+          <input type="password" id="passwordInput" class="field-input" placeholder="كلمة المرور" autocomplete="current-password" dir="ltr" required />
+          <button type="submit" class="btn-gold col-span-2 rounded-xl py-2.5 text-sm font-black cursor-pointer">تسجيل الدخول</button>
+        </form>
+        <div id="archiveBox" class="flex flex-col gap-2.5" hidden style="display:none">
+          <select id="archiveSelect" class="field-input"></select>
+          <button type="button" id="savedImageBtn" class="btn-gold rounded-xl py-2.5 text-sm font-black cursor-pointer" hidden>تنزيل الصورة المحفوظة</button>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" id="saveNewsBtn" class="bg-slate-800/85 text-slate-100 border border-slate-400/30 rounded-xl py-2.5 text-sm font-extrabold cursor-pointer">حفظ الخبر</button>
+            <button type="button" id="logoutBtn" class="bg-rose-950/60 text-rose-200 border border-rose-400/30 rounded-xl py-2.5 text-sm font-extrabold cursor-pointer">خروج</button>
+          </div>
+        </div>
+        <p id="archiveMsg" role="status" class="text-xs text-slate-400"></p>
+      </div>
     </aside>
 
     <!-- منطقة المعاينة المباشرة (يسار في RTL) -->
@@ -404,6 +423,7 @@
     </main>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     (function () {
       'use strict';
@@ -1430,6 +1450,123 @@
           showToast('تعذر حفظ الصورة، حاول مرة أخرى');
         }
       });
+
+      // ================== أرشيف الأخبار (Supabase) ==================
+      (function initArchive() {
+        const $ = (id) => document.getElementById(id);
+        const msg = (t) => { $('archiveMsg').textContent = t; };
+        if (!window.supabase) {
+          $('loginForm').style.display = 'none';
+          msg('تعذر الاتصال بالأرشيف');
+          return;
+        }
+        const db = window.supabase.createClient(
+          'https://matmjscmabwbjzlynmxo.supabase.co',
+          'sb_publishable_d3XW2TelXjoKw_nI055zJA_SQcT4z6L'
+        );
+        let rows = [];
+        let session = null;
+        let saving = false;
+        let lastSaved = '';
+
+        async function loadArchive() {
+          const { data, error } = await db.from('huquq_news').select('*')
+            .order('created_at', { ascending: false }).limit(50);
+          if (error) return msg('تعذر تحميل الأرشيف');
+          rows = data;
+          $('savedImageBtn').hidden = true;
+          $('archiveSelect').replaceChildren(
+            new Option(rows.length ? 'اختر خبراً لاسترجاعه' : 'لا توجد أخبار محفوظة', ''),
+            ...rows.map((r) => new Option(`${r.news_date} — ${r.headline}`, r.id))
+          );
+        }
+
+        db.auth.onAuthStateChange((_event, current) => {
+          session = current;
+          $('loginForm').style.display = session ? 'none' : '';
+          $('archiveBox').hidden = !session;
+          $('archiveBox').style.display = session ? '' : 'none';
+          // setTimeout: supabase-js يمنع استدعاءه من داخل هذا المعالج مباشرة
+          if (session) setTimeout(loadArchive);
+        });
+
+        $('loginForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const { error } = await db.auth.signInWithPassword({
+            email: $('emailInput').value.trim(),
+            password: $('passwordInput').value
+          });
+          msg(error ? 'فشل تسجيل الدخول: تأكد من البريد وكلمة المرور' : '');
+          if (!error) $('passwordInput').value = '';
+        });
+
+        $('logoutBtn').addEventListener('click', async () => {
+          await db.auth.signOut();
+          msg('');
+        });
+
+        async function saveNews() {
+          if (saving || !session) return;
+          const news = {
+            layout: currentLayout,
+            theme: currentTheme,
+            news_date: formatDate(dateInput.value),
+            badge: badgeInput.value.trim(),
+            headline: headlineInput.value.trim()
+          };
+          if (!news.headline) return msg('اكتب نص الخبر أولاً');
+          const image = canvas.toDataURL('image/jpeg', 0.92);
+          if (image === lastSaved) return msg('الخبر محفوظ مسبقاً');
+          saving = true;
+          msg('جارٍ الحفظ...');
+          try {
+            const path = `${session.user.id}/${Date.now()}.jpg`;
+            const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.92));
+            const upload = await db.storage.from('huquq-news').upload(path, blob, { contentType: 'image/jpeg' });
+            if (upload.error) throw upload.error;
+            const { error } = await db.from('huquq_news').insert({ ...news, image_path: path });
+            if (error) throw error;
+            lastSaved = image;
+            msg('تم حفظ الخبر وصورته في الأرشيف');
+            await loadArchive();
+          } catch (err) {
+            msg(`تعذر الحفظ في الأرشيف: ${err?.message || err}`);
+          }
+          saving = false;
+        }
+
+        $('saveNewsBtn').addEventListener('click', saveNews);
+
+        // حفظ الصورة يحفظ الخبر تلقائياً في الأرشيف
+        downloadBtn.addEventListener('click', () => {
+          if (!session) return msg('لم يُحفظ الخبر في الأرشيف: سجّل الدخول أولاً');
+          saveNews();
+        });
+
+        $('savedImageBtn').addEventListener('click', async () => {
+          const r = rows.find((x) => String(x.id) === $('archiveSelect').value);
+          if (!r?.image_path) return;
+          const options = isIOS ? undefined : { download: `iraqi-rights-news-${r.id}.jpg` };
+          const { data, error } = await db.storage.from('huquq-news').createSignedUrl(r.image_path, 300, options);
+          if (error) return msg('تعذر تنزيل الصورة');
+          if (isIOS) return showSaveOverlay(data.signedUrl);
+          const link = document.createElement('a');
+          link.href = data.signedUrl;
+          link.click();
+        });
+
+        $('archiveSelect').addEventListener('change', (e) => {
+          const r = rows.find((x) => String(x.id) === e.target.value);
+          $('savedImageBtn').hidden = !r?.image_path;
+          if (!r) return;
+          dateInput.value = r.news_date.replaceAll('/', '-');
+          headlineInput.value = r.headline;
+          setLayout(r.layout);
+          setTheme(r.theme);
+          badgeInput.value = r.badge;
+          safeRender();
+        });
+      })();
 
       // الرسم الأولي الفوري عند فتح الصفحة
       dateInput.value = todayValue();
